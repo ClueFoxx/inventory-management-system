@@ -1,13 +1,13 @@
 @echo off
 REM ------------------------------------------------------------------
 REM Compiles the application into out\ and starts it (no Maven required).
-REM Arguments are forwarded to the program, e.g.  run.bat --seed
+REM Arguments are forwarded to the program, e.g.  run-from-source.bat --seed
 REM
 REM -sourcepath lets javac pull in every class Main depends on, so the
 REM whole project builds from this one command.
 REM ------------------------------------------------------------------
 setlocal
-cd /d "%~dp0"
+cd /d "%~dp0.."
 
 where javac >nul 2>nul
 if errorlevel 1 (

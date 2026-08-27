@@ -39,7 +39,7 @@
     </dependencies>
 
     <build>
-        <finalName>library-inventory</finalName>
+        <finalName>inventory-management-system</finalName>
         <plugins>
             <!-- Surefire must be pinned to 3.x: the version Maven ships by
                  default cannot run JUnit 5 tests. -->
@@ -50,7 +50,7 @@
             </plugin>
 
             <!-- Records the entry point in the manifest so the packaged jar can be
-                 started with "java -jar target/library-inventory.jar". -->
+                 started with "java -jar target/inventory-management-system.jar". -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-jar-plugin</artifactId>

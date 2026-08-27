@@ -2,6 +2,10 @@
 target/
 out/
 *.class
+
+# Build artifacts. The deployment jar is produced by scripts/build.sh
+# (or build.bat) from the sources in this repository, so it is rebuilt
+# rather than committed. The rest of deployment/ IS tracked.
 *.jar
 
 # Editors / IDEs

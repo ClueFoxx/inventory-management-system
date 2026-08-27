@@ -27,12 +27,15 @@ import com.library.ui.LibraryMenu;
  * (constructor injection), which is why the storage can be swapped without
  * touching the service, and the service can be tested without a console.
  *
- * <p>Usage:
+ * <p>Usage, once the project has been packaged with {@code mvn clean package}:
  * <pre>
- *   java -cp out com.library.Main            start with an empty shelf
- *   java -cp out com.library.Main --seed     start with three sample books
- *   java -cp out com.library.Main --help     print this usage text
+ *   java -jar inventory-management-system.jar           empty shelf
+ *   java -jar inventory-management-system.jar --seed    three sample books
+ *   java -jar inventory-management-system.jar --help    print the usage text
  * </pre>
+ *
+ * <p>The same flags work when the classes are run straight out of a build
+ * directory, for example {@code java -cp target/classes com.library.Main}.
  */
 public final class Main {
 
@@ -98,7 +101,11 @@ public final class Main {
         System.out.println();
         System.out.println("Library Book Inventory - in-memory CRUD demo");
         System.out.println();
-        System.out.println("  java -cp out com.library.Main [options]");
+        // Both launch forms are shown because the application ships as a
+        // runnable jar but is also started from a build directory during
+        // development; printing only one of them misleads half the users.
+        System.out.println("  java -jar inventory-management-system.jar [options]");
+        System.out.println("  java -cp target/classes com.library.Main [options]");
         System.out.println();
         System.out.println("  -s, --seed   start with three sample books already on the shelf");
         System.out.println("  -h, --help   show this message");
