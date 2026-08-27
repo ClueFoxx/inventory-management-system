@@ -1,0 +1,4 @@
+# Keep line endings predictable for graders on any OS.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.sh  text eol=lf
