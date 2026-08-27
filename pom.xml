@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>com.library</groupId>
+    <artifactId>inventory-management-system</artifactId>
+    <version>1.1.0</version>
+    <packaging>jar</packaging>
+
+    <name>Library Book Inventory</name>
+    <description>
+        Command-line library inventory with in-memory CRUD (Week 2)
+        and a JUnit 5 unit-test suite (Week 3).
+    </description>
+
+    <properties>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <maven.compiler.release>17</maven.compiler.release>
+        <junit.version>5.14.4</junit.version>
+        <surefire.version>3.5.6</surefire.version>
+    </properties>
+
+    <dependencies>
+        <!--
+            The junit-jupiter aggregate brings in the API, the parameterised
+            test support and the engine that runs them. It is the only
+            dependency the project has, and it is test-scoped, so nothing is
+            added to the runtime of the application itself.
+        -->
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>${junit.version}</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <finalName>library-inventory</finalName>
+        <plugins>
+            <!-- Surefire must be pinned to 3.x: the version Maven ships by
+                 default cannot run JUnit 5 tests. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>${surefire.version}</version>
+            </plugin>
+
+            <!-- Records the entry point in the manifest so the packaged jar can be
+                 started with "java -jar target/library-inventory.jar". -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <version>3.4.2</version>
+                <configuration>
+                    <archive>
+                        <manifest>
+                            <mainClass>com.library.Main</mainClass>
+                        </manifest>
+                    </archive>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>

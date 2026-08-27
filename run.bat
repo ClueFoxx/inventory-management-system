@@ -1,6 +1,6 @@
 @echo off
 REM ------------------------------------------------------------------
-REM Compiles the application into out\ and starts it.
+REM Compiles the application into out\ and starts it (no Maven required).
 REM Arguments are forwarded to the program, e.g.  run.bat --seed
 REM
 REM -sourcepath lets javac pull in every class Main depends on, so the
@@ -16,7 +16,7 @@ if errorlevel 1 (
 )
 
 echo Compiling...
-javac -d out -sourcepath src src\com\library\Main.java
+javac -d out -sourcepath src\main\java src\main\java\com\library\Main.java
 if errorlevel 1 (
     echo Compilation failed.
     exit /b 1

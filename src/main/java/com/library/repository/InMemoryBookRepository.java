@@ -3,7 +3,6 @@ package com.library.repository;
 import com.library.model.Book;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,7 +37,8 @@ public class InMemoryBookRepository implements BookRepository {
             // reaching this line means a bug in the calling code.
             throw new IllegalStateException("Duplicate ISBN reached the repository: " + book.getIsbn());
         }
-        booksByIsbn.put(book.getIsbn(), book);
+        // Store a copy so the caller keeps no handle on the stored record.
+        booksByIsbn.put(book.getIsbn(), new Book(book));
     }
 
     @Override
@@ -46,23 +46,30 @@ public class InMemoryBookRepository implements BookRepository {
         if (!booksByIsbn.containsKey(book.getIsbn())) {
             return false;
         }
-        // Re-putting the entry keeps this method meaningful for future
-        // implementations (a database version would run an UPDATE here).
-        booksByIsbn.put(book.getIsbn(), book);
+        // Re-putting a copy keeps this method meaningful for future
+        // implementations (a database version would run an UPDATE here) and
+        // keeps the stored record independent of the object passed in.
+        booksByIsbn.put(book.getIsbn(), new Book(book));
         return true;
     }
 
     @Override
     public Optional<Book> findByIsbn(String isbn) {
-        // Optional.ofNullable turns "key missing" into an empty Optional.
-        return Optional.ofNullable(booksByIsbn.get(isbn));
+        // Optional.ofNullable turns "key missing" into an empty Optional;
+        // map(Book::new) hands back a copy rather than the stored object.
+        return Optional.ofNullable(booksByIsbn.get(isbn)).map(Book::new);
     }
 
     @Override
     public List<Book> findAll() {
-        // A copy wrapped as unmodifiable: callers can read and sort their own
-        // copy, but they cannot reach in and corrupt the repository's state.
-        return Collections.unmodifiableList(new ArrayList<>(booksByIsbn.values()));
+        // A detached snapshot: a fresh list holding copies of the stored
+        // books. Callers may sort it or edit the books in it without any of
+        // that reaching the inventory (Week 3, BUG-01 and BUG-02).
+        List<Book> snapshot = new ArrayList<>(booksByIsbn.size());
+        for (Book stored : booksByIsbn.values()) {
+            snapshot.add(new Book(stored));
+        }
+        return snapshot;
     }
 
     @Override
@@ -72,7 +79,8 @@ public class InMemoryBookRepository implements BookRepository {
 
     @Override
     public Optional<Book> deleteByIsbn(String isbn) {
-        // Map.remove conveniently returns the previous value (or null).
+        // Map.remove conveniently returns the previous value (or null). The
+        // record is gone from the map, so it is safe to hand back as it is.
         return Optional.ofNullable(booksByIsbn.remove(isbn));
     }
 

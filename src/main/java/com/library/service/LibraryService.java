@@ -72,7 +72,11 @@ public class LibraryService {
     // READ
     // ------------------------------------------------------------------
 
-    /** @return every book, in the order they were added (never {@code null}) */
+    /**
+     * @return every book, in the order they were added (never {@code null}).
+     *         The list and the books in it are detached copies, so the caller
+     *         may sort or edit them freely.
+     */
     public List<Book> listAllBooks() {
         return repository.findAll();
     }
@@ -158,7 +162,13 @@ public class LibraryService {
             book.setPublicationYear(validatedYear);
         }
 
-        repository.update(book);
+        // The repository stores snapshots, so the edit only becomes real when
+        // it is written back. A false result would mean the record vanished
+        // between the read and the write; the single-threaded CLI cannot do
+        // that, so treat it as a programming error rather than lose the edit.
+        if (!repository.update(book)) {
+            throw new IllegalStateException("Book disappeared while being updated: " + book.getIsbn());
+        }
         return book;
     }
 

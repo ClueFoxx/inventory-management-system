@@ -35,11 +35,17 @@ public interface BookRepository {
      * Looks a book up by its primary key.
      *
      * @return an {@link Optional} that is empty when nothing matches - this is
-     *         preferred over returning {@code null}, which callers forget to check
+     *         preferred over returning {@code null}, which callers forget to
+     *         check. The book inside it is a detached copy: editing it does
+     *         not change what is stored
      */
     Optional<Book> findByIsbn(String isbn);
 
-    /** @return every stored book, in the order the books were added */
+    /**
+     * @return every stored book, in the order the books were added, as a new
+     *         modifiable list of detached copies - the caller is free to sort
+     *         it or edit the books in it without affecting the inventory
+     */
     List<Book> findAll();
 
     /** @return {@code true} if a book with this ISBN is stored */

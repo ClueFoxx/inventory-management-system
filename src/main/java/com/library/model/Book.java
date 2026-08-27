@@ -51,6 +51,23 @@ public class Book {
         this.publicationYear = InputValidator.requireYear(publicationYear);
     }
 
+    /**
+     * Copy constructor: builds an independent snapshot of another book.
+     *
+     * <p>The repository uses it to hand out copies instead of the objects it
+     * stores, so a caller that edits the book it received cannot quietly
+     * change the inventory (Week 3, BUG-02).
+     *
+     * <p>No validation is required: {@code other} was validated when it was
+     * built, so a copy of it is valid by construction.
+     */
+    public Book(Book other) {
+        this.isbn = other.isbn;
+        this.title = other.title;
+        this.author = other.author;
+        this.publicationYear = other.publicationYear;
+    }
+
     public String getIsbn() {
         return isbn;
     }

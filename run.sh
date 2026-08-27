@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ------------------------------------------------------------------
-# Compiles the application into out/ and starts it.
+# Compiles the application into out/ and starts it (no Maven required).
 # Arguments are forwarded to the program, e.g.  ./run.sh --seed
 #
 # -sourcepath lets javac pull in every class Main depends on, so the
@@ -16,7 +16,7 @@ if ! command -v javac >/dev/null 2>&1; then
 fi
 
 echo "Compiling..."
-javac -d out -sourcepath src src/com/library/Main.java
+javac -d out -sourcepath src/main/java src/main/java/com/library/Main.java
 
 echo "Starting the Library Book Inventory..."
 java -cp out com.library.Main "$@"
