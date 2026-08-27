@@ -3,8 +3,6 @@ package com.library.model;
 import com.library.exception.ValidationException;
 import com.library.util.InputValidator;
 
-import java.util.Objects;
-
 /**
  * The core entity of the application: one book on the library's shelf.
  *
@@ -111,15 +109,16 @@ public class Book {
         if (this == other) {
             return true;
         }
-        if (!(other instanceof Book)) {
-            return false;
-        }
-        return isbn.equals(((Book) other).isbn);
+        // Pattern matching for instanceof: tests the type and binds the cast
+        // variable in one step.
+        return other instanceof Book book && isbn.equals(book.isbn);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(isbn);
+        // Delegating to the key's own hash keeps this consistent with equals.
+        // Objects.hash(isbn) would allocate a varargs array on every call.
+        return isbn.hashCode();
     }
 
     /** Single-line form used in log-style messages and confirmations. */

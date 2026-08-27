@@ -145,6 +145,41 @@ class InMemoryBookRepositoryTest {
     }
 
     @Test
+    @DisplayName("returns only the books that match the given test")
+    void shouldReturnOnlyMatchingBooks() {
+        repository.save(TestBooks.effectiveJava());
+        repository.save(TestBooks.cleanCode());
+        repository.save(TestBooks.pragmaticProgrammer());
+
+        List<Book> matches = repository.findMatching(book -> book.getPublicationYear() < 2010);
+
+        assertEquals(2, matches.size());
+        assertEquals(List.of("Clean Code", "The Pragmatic Programmer"),
+                matches.stream().map(Book::getTitle).toList(),
+                "matches should keep insertion order");
+    }
+
+    @Test
+    @DisplayName("returns copies from findMatching, never the stored records")
+    void shouldReturnCopiesFromFindMatching() throws Exception {
+        repository.save(TestBooks.cleanCode());
+
+        List<Book> matches = repository.findMatching(book -> true);
+        matches.get(0).setTitle("Edited Outside The Service");
+
+        assertEquals("Clean Code", repository.findByIsbn(TestBooks.CLEAN_CODE_ISBN13).get().getTitle());
+    }
+
+    @Test
+    @DisplayName("returns an empty list when nothing matches")
+    void shouldReturnEmptyListWhenNothingMatches() {
+        repository.save(TestBooks.effectiveJava());
+
+        assertTrue(repository.findMatching(book -> false).isEmpty());
+        assertTrue(new InMemoryBookRepository().findMatching(book -> true).isEmpty());
+    }
+
+    @Test
     @DisplayName("does not let a caller edit stored data through the list it returned")
     void shouldNotExposeStoredBooksForExternalMutation() throws Exception {
         repository.save(TestBooks.effectiveJava());

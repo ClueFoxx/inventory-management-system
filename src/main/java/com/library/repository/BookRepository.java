@@ -4,6 +4,7 @@ import com.library.model.Book;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Predicate;
 
 /**
  * Storage contract for books - the boundary between "what we do with books"
@@ -47,6 +48,25 @@ public interface BookRepository {
      *         it or edit the books in it without affecting the inventory
      */
     List<Book> findAll();
+
+    /**
+     * Returns the stored books that satisfy {@code predicate}, in insertion
+     * order, as detached copies.
+     *
+     * <p>This exists so that a filtered read does not have to copy the whole
+     * inventory first: {@link #findAll()} copies every record, which is wasted
+     * work when the caller is about to discard most of them. The rule being
+     * applied stays with the caller, so the repository still holds no business
+     * logic - it only decides what gets copied.
+     *
+     * <p>The predicate is applied to the stored records themselves rather than
+     * to copies, so an implementation of it must only read the book it is
+     * given, never modify it.
+     *
+     * @param predicate test applied to each stored book
+     * @return a new modifiable list of copies of the matching books
+     */
+    List<Book> findMatching(Predicate<Book> predicate);
 
     /** @return {@code true} if a book with this ISBN is stored */
     boolean existsByIsbn(String isbn);

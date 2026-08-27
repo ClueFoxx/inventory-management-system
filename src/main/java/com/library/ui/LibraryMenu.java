@@ -12,16 +12,18 @@ import java.io.PrintStream;
 import java.util.List;
 
 /**
- * The command-line interface: menu, prompts, tables and error messages.
+ * The command-line interface: it runs the session, asks the questions and
+ * reports what the service did with the answers.
  *
- * <p>This is the only class allowed to talk to the screen. It turns keystrokes
- * into calls on {@link LibraryService} and turns the objects (or exceptions)
- * that come back into readable output.
+ * <p>Formatting books for the screen belongs to {@link BookPrinter}, and the
+ * list of menu options belongs to {@link MenuOption}, so this class is left
+ * with one job: the flow of the conversation.
  *
  * <p>Error strategy used throughout:
  * <ul>
  *   <li><b>while typing a field</b> - a {@link ValidationException} is caught
- *       inside the prompt loop, so the user simply retypes that one field;</li>
+ *       inside {@link #promptUntilValid}, so the user simply retypes that one
+ *       field;</li>
  *   <li><b>when the service rejects the whole operation</b> (duplicate ISBN,
  *       unknown ISBN) - the message is printed and the user returns to the
  *       menu with the inventory untouched;</li>
@@ -31,26 +33,23 @@ import java.util.List;
  */
 public class LibraryMenu {
 
-    // Menu option codes, named so the switch below reads like the menu itself.
-    private static final int OPT_ADD = 1;
-    private static final int OPT_LIST = 2;
-    private static final int OPT_FIND = 3;
-    private static final int OPT_SEARCH = 4;
-    private static final int OPT_UPDATE = 5;
-    private static final int OPT_DELETE = 6;
-    private static final int OPT_EXIT = 7;
+    private static final String BANNER_RULE = "===========================================";
+    private static final String MENU_RULE = "-------------------------------------------";
 
-    /** Sentinel returned by the prompt helpers when the user cancels. */
-    private static final String CANCELLED = null;
+    /** The accepted range comes from the enum, so it cannot drift out of step. */
+    private static final String CHOICE_PROMPT =
+            "Choose an option (" + MenuOption.lowestCode() + "-" + MenuOption.highestCode() + "): ";
 
     private final LibraryService service;
     private final ConsoleInput input;
     private final PrintStream out;
+    private final BookPrinter printer;
 
     public LibraryMenu(LibraryService service, ConsoleInput input, PrintStream out) {
         this.service = service;
         this.input = input;
         this.out = out;
+        this.printer = new BookPrinter(out);
     }
 
     // ==================================================================
@@ -60,43 +59,14 @@ public class LibraryMenu {
     /**
      * Runs the menu until the user chooses Exit or the input stream ends.
      *
-     * <p>Flow: print banner -&gt; print menu -&gt; read a choice -&gt; dispatch
-     * to a handler -&gt; repeat. Handlers never throw: they report their own
-     * problems and return, which keeps this loop simple and the session alive.
+     * <p>The handlers never throw: they report their own problems and return,
+     * which keeps this loop short and the session alive.
      */
     public void run() {
         printBanner();
-        boolean running = true;
         try {
-            while (running) {
-                printMenu();
-                int choice = input.readIntInRange("Choose an option (1-7): ", OPT_ADD, OPT_EXIT);
-                switch (choice) {
-                    case OPT_ADD:
-                        handleAdd();
-                        break;
-                    case OPT_LIST:
-                        handleList();
-                        break;
-                    case OPT_FIND:
-                        handleFind();
-                        break;
-                    case OPT_SEARCH:
-                        handleSearch();
-                        break;
-                    case OPT_UPDATE:
-                        handleUpdate();
-                        break;
-                    case OPT_DELETE:
-                        handleDelete();
-                        break;
-                    case OPT_EXIT:
-                        running = false;
-                        break;
-                    default:
-                        // Unreachable: readIntInRange already restricts the range.
-                        out.println("  ! Unknown option.");
-                }
+            while (handleOneChoice()) {
+                // keep going until the user picks Exit
             }
             out.println();
             out.println("Goodbye. " + service.count() + " book(s) were on the shelf when you left.");
@@ -108,24 +78,44 @@ public class LibraryMenu {
         out.println("(In-memory data is not saved between runs.)");
     }
 
+    /**
+     * Shows the menu and carries out a single choice.
+     *
+     * @return {@code false} once the user has chosen Exit
+     */
+    private boolean handleOneChoice() {
+        printMenu();
+        MenuOption option = MenuOption.fromCode(
+                input.readIntInRange(CHOICE_PROMPT, MenuOption.lowestCode(), MenuOption.highestCode()));
+
+        // A switch over the enum: adding a constant to MenuOption makes this
+        // stop compiling until the new case is handled here too.
+        switch (option) {
+            case ADD -> handleAdd();
+            case LIST -> handleList();
+            case FIND -> handleFind();
+            case SEARCH -> handleSearch();
+            case UPDATE -> handleUpdate();
+            case DELETE -> handleDelete();
+            case EXIT -> { /* nothing to do; the loop ends below */ }
+        }
+        return option != MenuOption.EXIT;
+    }
+
     private void printBanner() {
         out.println();
-        out.println("===========================================");
+        out.println(BANNER_RULE);
         out.println("   LIBRARY BOOK INVENTORY  (in memory)");
-        out.println("===========================================");
+        out.println(BANNER_RULE);
     }
 
     private void printMenu() {
         out.println();
-        out.println("-------------------------------------------");
-        out.println(" 1. Add a new book");
-        out.println(" 2. List all books");
-        out.println(" 3. Find a book by ISBN");
-        out.println(" 4. Search by title or author");
-        out.println(" 5. Update a book");
-        out.println(" 6. Delete a book");
-        out.println(" 7. Exit");
-        out.println("-------------------------------------------");
+        out.println(MENU_RULE);
+        for (MenuOption option : MenuOption.all()) {
+            out.printf(" %d. %s%n", option.code(), option.label());
+        }
+        out.println(MENU_RULE);
         out.println(" Books on the shelf: " + service.count());
     }
 
@@ -138,22 +128,23 @@ public class LibraryMenu {
         out.println();
         out.println("== Add a new book ==   (leave a field blank to cancel)");
 
-        String isbn = promptIsbn("ISBN (10 or 13 digits, hyphens allowed): ");
-        if (isbn == CANCELLED) {
+        String isbn = promptUntilValid("ISBN (10 or 13 digits, hyphens allowed): ",
+                InputValidator::requireIsbn);
+        if (isbn == null) {
             printCancelled();
             return;
         }
-        String title = promptText("Title: ", "Title");
-        if (title == CANCELLED) {
+        String title = promptUntilValid("Title: ", raw -> InputValidator.requireText(raw, "Title"));
+        if (title == null) {
             printCancelled();
             return;
         }
-        String author = promptText("Author: ", "Author");
-        if (author == CANCELLED) {
+        String author = promptUntilValid("Author: ", raw -> InputValidator.requireText(raw, "Author"));
+        if (author == null) {
             printCancelled();
             return;
         }
-        Integer year = promptYear("Publication year: ");
+        Integer year = promptUntilValid("Publication year: ", InputValidator::requireYear);
         if (year == null) {
             printCancelled();
             return;
@@ -164,11 +155,12 @@ public class LibraryMenu {
             out.println("  + Added: " + saved);
         } catch (DuplicateIsbnException e) {
             // Expected business rule: the shelf already holds this ISBN.
-            out.println("  ! " + e.getMessage());
-            out.println("    Use option 5 (Update) to change the existing record.");
+            printError(e.getMessage());
+            out.println("    Use option " + MenuOption.UPDATE.code()
+                    + " (Update) to change the existing record.");
         } catch (ValidationException e) {
             // Defensive: each field was already validated while it was typed.
-            out.println("  ! " + e.getMessage());
+            printError(e.getMessage());
         }
     }
 
@@ -180,7 +172,7 @@ public class LibraryMenu {
     private void handleList() {
         out.println();
         out.println("== All books ==");
-        printTable(service.listAllBooks());
+        printer.printTable(service.listAllBooks());
     }
 
     /** Looks up a single book by its primary key and shows its detail card. */
@@ -188,15 +180,15 @@ public class LibraryMenu {
         out.println();
         out.println("== Find a book by ISBN ==   (leave blank to cancel)");
 
-        String isbn = promptIsbn("ISBN: ");
-        if (isbn == CANCELLED) {
+        String isbn = promptUntilValid("ISBN: ", InputValidator::requireIsbn);
+        if (isbn == null) {
             printCancelled();
             return;
         }
         try {
-            printDetails(service.getByIsbn(isbn));
+            printer.printDetails(service.getByIsbn(isbn));
         } catch (BookNotFoundException | ValidationException e) {
-            out.println("  ! " + e.getMessage());
+            printError(e.getMessage());
         }
     }
 
@@ -213,9 +205,9 @@ public class LibraryMenu {
         try {
             List<Book> results = service.search(keyword);
             out.println("  " + results.size() + " match(es) for: " + keyword);
-            printTable(results);
+            printer.printTable(results);
         } catch (ValidationException e) {
-            out.println("  ! " + e.getMessage());
+            printError(e.getMessage());
         }
     }
 
@@ -223,17 +215,13 @@ public class LibraryMenu {
     // UPDATE
     // ==================================================================
 
-    /**
-     * Shows the current values, then offers each editable field with
-     * "Enter = keep". A blank answer becomes {@code null}, which the service
-     * reads as "do not change this field".
-     */
+    /** Finds the book, collects the edits, then applies them. */
     private void handleUpdate() {
         out.println();
         out.println("== Update a book ==   (leave the ISBN blank to cancel)");
 
-        String isbn = promptIsbn("ISBN of the book to update: ");
-        if (isbn == CANCELLED) {
+        String isbn = promptUntilValid("ISBN of the book to update: ", InputValidator::requireIsbn);
+        if (isbn == null) {
             printCancelled();
             return;
         }
@@ -242,38 +230,65 @@ public class LibraryMenu {
         try {
             current = service.getByIsbn(isbn);
         } catch (BookNotFoundException | ValidationException e) {
-            out.println("  ! " + e.getMessage());
+            printError(e.getMessage());
             return;
         }
 
         out.println("  Editing: " + current);
         out.println("  Press Enter to keep the value shown in brackets.");
 
-        String newTitle = emptyToNull(input.readLine("  Title  [" + current.getTitle() + "]: "));
-        String newAuthor = emptyToNull(input.readLine("  Author [" + current.getAuthor() + "]: "));
-        String yearText = emptyToNull(input.readLine("  Year   [" + current.getPublicationYear() + "]: "));
-
-        Integer newYear = null;
-        if (yearText != null) {
-            try {
-                // Parse here so a bad year is reported before anything changes.
-                newYear = InputValidator.requireYear(yearText);
-            } catch (ValidationException e) {
-                out.println("  ! " + e.getMessage() + " Nothing was changed.");
-                return;
-            }
+        BookEdits edits = readEdits(current);
+        if (edits == null) {
+            return;                      // the year was rejected and already reported
         }
-
-        if (newTitle == null && newAuthor == null && newYear == null) {
+        if (edits.isEmpty()) {
             out.println("  = No changes entered; the book was left as it is.");
             return;
         }
+        applyEdits(isbn, edits);
+    }
 
+    /**
+     * The three editable fields. A {@code null} field means "leave this one
+     * alone", which is what the service reads as "do not change".
+     */
+    private record BookEdits(String title, String author, Integer year) {
+
+        boolean isEmpty() {
+            return title == null && author == null && year == null;
+        }
+    }
+
+    /**
+     * Offers each editable field with "Enter = keep".
+     *
+     * @return the collected edits, or {@code null} if the year could not be
+     *         parsed - in which case the problem has already been reported
+     */
+    private BookEdits readEdits(Book current) {
+        String title = emptyToNull(input.readLine("  Title  [" + current.getTitle() + "]: "));
+        String author = emptyToNull(input.readLine("  Author [" + current.getAuthor() + "]: "));
+        String yearText = emptyToNull(input.readLine("  Year   [" + current.getPublicationYear() + "]: "));
+
+        if (yearText == null) {
+            return new BookEdits(title, author, null);
+        }
         try {
-            Book updated = service.updateBook(isbn, newTitle, newAuthor, newYear);
+            // Parsed here so a bad year is reported before anything is written.
+            return new BookEdits(title, author, InputValidator.requireYear(yearText));
+        } catch (ValidationException e) {
+            printError(e.getMessage() + " Nothing was changed.");
+            return null;
+        }
+    }
+
+    /** Hands the edits to the service and reports the outcome. */
+    private void applyEdits(String isbn, BookEdits edits) {
+        try {
+            Book updated = service.updateBook(isbn, edits.title(), edits.author(), edits.year());
             out.println("  * Updated: " + updated);
         } catch (BookNotFoundException | ValidationException e) {
-            out.println("  ! " + e.getMessage() + " Nothing was changed.");
+            printError(e.getMessage() + " Nothing was changed.");
         }
     }
 
@@ -286,8 +301,8 @@ public class LibraryMenu {
         out.println();
         out.println("== Delete a book ==   (leave blank to cancel)");
 
-        String isbn = promptIsbn("ISBN of the book to delete: ");
-        if (isbn == CANCELLED) {
+        String isbn = promptUntilValid("ISBN of the book to delete: ", InputValidator::requireIsbn);
+        if (isbn == null) {
             printCancelled();
             return;
         }
@@ -302,117 +317,64 @@ public class LibraryMenu {
             Book removed = service.deleteBook(isbn);
             out.println("  - Deleted: " + removed);
         } catch (BookNotFoundException | ValidationException e) {
-            out.println("  ! " + e.getMessage());
+            printError(e.getMessage());
         }
     }
 
     // ==================================================================
-    // Prompt helpers - each one loops until the value is valid or cancelled
+    // Prompting
     // ==================================================================
 
     /**
-     * Asks for an ISBN until a well-formed one is typed.
-     *
-     * @return the normalised ISBN, or {@link #CANCELLED} if the user pressed Enter
+     * Turns one line of raw input into a validated value, or explains why it
+     * cannot. The {@link InputValidator} methods fit this shape directly.
      */
-    private String promptIsbn(String prompt) {
-        while (true) {
-            String raw = input.readLine(prompt);
-            if (raw.isEmpty()) {
-                return CANCELLED;
-            }
-            try {
-                return InputValidator.requireIsbn(raw);
-            } catch (ValidationException e) {
-                out.println("  ! " + e.getMessage());
-            }
-        }
+    @FunctionalInterface
+    private interface InputParser<T> {
+        T parse(String raw) throws ValidationException;
     }
 
     /**
-     * Asks for a title/author until a usable value is typed.
+     * Asks for one field, re-asking until the answer is acceptable.
      *
-     * @return the trimmed text, or {@link #CANCELLED} if the user pressed Enter
-     */
-    private String promptText(String prompt, String fieldName) {
-        while (true) {
-            String raw = input.readLine(prompt);
-            if (raw.isEmpty()) {
-                return CANCELLED;
-            }
-            try {
-                return InputValidator.requireText(raw, fieldName);
-            } catch (ValidationException e) {
-                out.println("  ! " + e.getMessage());
-            }
-        }
-    }
-
-    /**
-     * Asks for a publication year until a plausible one is typed.
+     * <p>This replaces three near-identical loops - one for ISBNs, one for text
+     * and one for years - which differed only in the validator they called and
+     * were otherwise copies of each other.
      *
-     * @return the year, or {@code null} if the user pressed Enter
+     * @param prompt what to show the user
+     * @param parser the rule the answer has to satisfy
+     * @return the validated value, or {@code null} if the user pressed Enter on
+     *         a blank line to cancel
      */
-    private Integer promptYear(String prompt) {
+    private <T> T promptUntilValid(String prompt, InputParser<T> parser) {
         while (true) {
             String raw = input.readLine(prompt);
             if (raw.isEmpty()) {
                 return null;
             }
             try {
-                return InputValidator.requireYear(raw);
+                return parser.parse(raw);
             } catch (ValidationException e) {
-                out.println("  ! " + e.getMessage());
+                printError(e.getMessage());
             }
         }
     }
 
     // ==================================================================
-    // Output helpers
+    // Small output helpers
     // ==================================================================
 
-    /** Renders a list of books as an aligned table, or a friendly empty message. */
-    private void printTable(List<Book> books) {
-        if (books.isEmpty()) {
-            out.println("  (no books to show)");
-            return;
-        }
-        String rowFormat = "  %-3s %-15s %-34s %-24s %-6s%n";
-        out.printf(rowFormat, "#", "ISBN", "TITLE", "AUTHOR", "YEAR");
-        out.printf(rowFormat, "---", "---------------", "----------------------------------",
-                "------------------------", "------");
-
-        int index = 1;
-        for (Book book : books) {
-            out.printf(rowFormat,
-                    index++,
-                    book.getIsbn(),
-                    fit(book.getTitle(), 34),
-                    fit(book.getAuthor(), 24),
-                    book.getPublicationYear());
-        }
-        out.println("  " + books.size() + " book(s) listed.");
-    }
-
-    /** Renders one book as a detail card. */
-    private void printDetails(Book book) {
-        out.println("  ISBN   : " + book.getIsbn());
-        out.println("  Title  : " + book.getTitle());
-        out.println("  Author : " + book.getAuthor());
-        out.println("  Year   : " + book.getPublicationYear());
-    }
-
-    /** Shortens a value that would otherwise break the column alignment. */
-    private String fit(String value, int width) {
-        return value.length() <= width ? value : value.substring(0, width - 3) + "...";
-    }
-
-    /** Blank input means "no value given"; the rest of the code prefers null for that. */
-    private String emptyToNull(String value) {
-        return value.isEmpty() ? null : value;
+    /** Every user-facing problem is reported through here, in one shape. */
+    private void printError(String message) {
+        out.println("  ! " + message);
     }
 
     private void printCancelled() {
         out.println("  = Cancelled; back to the menu.");
+    }
+
+    /** Blank input means "no value given"; the rest of the code prefers null for that. */
+    private static String emptyToNull(String value) {
+        return value.isEmpty() ? null : value;
     }
 }

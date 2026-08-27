@@ -3,10 +3,12 @@
 A command-line application that manages a library's book inventory entirely in
 memory. It supports the four CRUD operations plus a keyword search, and it is
 written in plain Java, so it still compiles and runs with nothing but a JDK.
-Week 3 added a JUnit 5 test suite on top of it, built with Maven.
+Week 3 added a JUnit 5 test suite on top of it, built with Maven, and Week 4
+refactored the code behind that suite without changing what the program does.
 
 *Week 2 — Java Application Development: Core Functionality Implementation.*
 *Week 3 — Unit Testing and Debugging.*
+*Week 4 — Code Refactoring and Optimization.*
 
 ---
 
@@ -131,7 +133,9 @@ inventory-management-system/
     │   │   └── LibraryService.java the CRUD rules: add, list, find, search, update, delete
     │   ├── ui/
     │   │   ├── ConsoleInput.java   safe prompts: blank input, non-numbers, end of stream
-    │   │   └── LibraryMenu.java    the menu loop, tables and messages
+    │   │   ├── LibraryMenu.java    the flow of the session
+    │   │   ├── MenuOption.java     the menu options, declared once  (Week 4)
+    │   │   └── BookPrinter.java    renders the table and the detail card  (Week 4)
     │   ├── util/
     │   │   └── InputValidator.java every validation rule in one place
     │   └── exception/
@@ -145,9 +149,11 @@ inventory-management-system/
         ├── repository/InMemoryBookRepositoryTest.java
         ├── service/LibraryServiceTest.java
         ├── util/InputValidatorTest.java
-        └── ui/
-            ├── ConsoleInputTest.java
-            └── LibraryMenuTest.java
+        ├── ui/
+        │   ├── ConsoleInputTest.java
+        │   └── LibraryMenuTest.java
+        └── benchmark/
+            └── PerformanceBenchmark.java   run by hand, not by Surefire  (Week 4)
 ```
 
 ---
@@ -169,7 +175,8 @@ Each layer receives the one below it through its constructor, so:
 - the service can be unit-tested with a fake repository — no console needed;
 - swapping the map for a file or a database means writing one new class that
   implements `BookRepository` and changing one line in `Main`;
-- `LibraryMenu` is the only class that touches `System.out`.
+- printing stays inside the `ui` package - `LibraryMenu` and `BookPrinter` are
+  the only classes that write to the screen.
 
 ---
 
@@ -299,6 +306,9 @@ The first run of the suite reported `Tests run: 77, Failures: 3` - three real
 defects in the storage layer, described below. The count rose to 79 because two
 regression tests were added with the fixes.
 
+> These are the Week 3 figures. Week 4 added three more tests, so a run today
+> reports 82. See the Week 4 section below.
+
 ### Bugs found and fixed
 
 | Bug | Problem | Fix |
@@ -310,6 +320,93 @@ regression tests were added with the fixes.
 The full write-up - how each bug was found, the test that exposed it, the root
 cause and the regression test - is in
 [docs/Week_3_Unit_Testing_and_Debugging_Report.docx](docs/Week_3_Unit_Testing_and_Debugging_Report.docx).
+
+---
+
+## Week 4 - Code Refactoring and Optimization
+
+### Refactoring areas
+
+- **DRY improvements** - three near-identical prompt loops became one generic
+  `promptUntilValid`; eleven hand-written error prints became one `printError`;
+  the menu options are declared once in a `MenuOption` enum instead of being
+  spelled out as int constants, as printed labels, and as a literal `"1-7"`.
+- **Service-layer modularization** - the search rule now has a name
+  (`matchesKeyword`) and the comparator is built once instead of per search.
+- **Repository optimization** - a new `findMatching(Predicate<Book>)` copies
+  only the books that match, instead of copying the whole inventory and then
+  discarding most of the copies.
+- **Validation improvements** - ISBN normalisation extracted into
+  `normalizeIsbn`, the raw text is trimmed once instead of twice, and the
+  ISBN lengths, moduli and weights are named constants rather than literals.
+- **Code readability** - `LibraryMenu` dropped from 418 to 380 lines and lost
+  its rendering job to `BookPrinter`; the long `handleUpdate` split into
+  `readEdits` and `applyEdits`.
+- **Exception handling** - unchanged by design. The three checked exceptions
+  already model distinct, meaningful failures, nothing is swallowed, and no
+  bare `Exception` is caught anywhere in the application code.
+- **Data structure analysis** - `LinkedHashMap` was re-examined and kept; see
+  below.
+
+### Testing
+
+The complete JUnit suite was run after refactoring:
+
+```text
+Tests run: 82, Failures: 0, Errors: 0, Skipped: 0
+BUILD SUCCESS
+```
+
+79 of those are the Week 3 tests, unchanged and none disabled; three are new
+tests covering `findMatching`. As a second check, the refactored program was
+driven through a 157-line scripted CLI session and its output compared with the
+output of the pre-refactor build: the two are byte-for-byte identical.
+
+### Performance
+
+Measured with `src/test/java/com/library/benchmark/PerformanceBenchmark.java`
+on a 5,000-book inventory (JDK 24, Windows 11), best of three interleaved runs:
+
+| Operation | Before | After | Change |
+|---|---:|---:|---|
+| ISBN validate + normalise | 0.074 us | 0.075 us | unchanged |
+| Search, rare keyword | 236.96 us | 195.65 us | ~17% faster |
+| Search, common keyword | 264.05 us | 239.91 us | ~9% faster |
+| List all books | 27.62 us | 33.34 us | unchanged (within run-to-run noise) |
+| Add + find + update + delete | 0.501 us | 0.493 us | unchanged |
+
+Only search changed, and it changed by a constant factor, not by complexity:
+`findMatching` avoids building 5,000 `Book` copies that a search was about to
+throw away. Every operation keeps the same Big-O as before.
+
+Three further optimisations were written, measured, and **reverted because they
+were slower**: a single-pass `StringBuilder` ISBN normaliser (20.0 ms against
+10.4 ms for the chained library calls), an allocation-free `regionMatches`
+search (74.5 ms against 54.4 ms), and letting `findAll` delegate to
+`findMatching` (8.5 ms against 6.9 ms, because the delegating version cannot
+size its list in advance). `String.replace`, `String.toUpperCase` and
+`String.indexOf` are JDK intrinsics that beat hand-written character loops.
+
+### Data structures
+
+`LinkedHashMap<String, Book>` was kept. It gives O(1) lookup, insert and delete
+by ISBN and preserves insertion order for the listing, which is exactly what the
+application needs. A second index over titles and authors would turn search from
+O(n) into roughly O(1) per lookup, but it would have to be kept in step on every
+add, update and delete, and it only pays for itself at a scale a single-user
+command-line inventory never reaches. It was deliberately not added.
+
+### Run the benchmark
+
+```bash
+mvn test-compile
+```
+
+```bash
+java -cp "target/classes;target/test-classes" com.library.benchmark.PerformanceBenchmark
+```
+
+(Use `:` instead of `;` in the classpath on macOS and Linux.)
 
 ---
 
